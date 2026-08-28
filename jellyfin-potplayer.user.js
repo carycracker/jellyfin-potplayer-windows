@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         Jellyfin Play with QQPlayer
+// @name         Jellyfin Play with PotPlayer/QQPlayer
 // @namespace    local
-// @version      0.6
-// @description  在 Jellyfin 网页端详情页显示左侧 ▶ 播放按钮，点击后用本地 QQ影音 直接播放服务器上的媒体文件（绕过网页播放器，不走转码）
+// @version      0.7
+// @description  在 Jellyfin 网页端详情页显示左侧 ▶ 播放按钮，点击后用本地 PotPlayer 或 QQ影音 直接播放服务器上的媒体文件（绕过网页播放器，不走转码）
 // @author       tccoin (本地定制)
 // @match        http://YOUR_JELLYFIN_IP:8096/*
 // @run-at       document-start
@@ -12,12 +12,12 @@
 /* ============================================================================
  * 【这是什么】
  *   Jellyfin 网页端只用来「浏览、检索」；真正播放时把媒体文件交给本地
- *   QQ影音。QQ影音 自带全套解码器（HEVC / 10bit / 4K 都能放），
- *   不像 Chrome 网页播放器那样挑流、掉帧、报错。
+ *   播放器（PotPlayer 或 QQ影音）。两者都自带全套解码器（HEVC / 10bit /
+ *   4K 都能放），不像 Chrome 网页播放器那样挑流、掉帧、报错。
  *   实现方式：油猴脚本在详情页左侧显示一个 ▶ 按钮，点击后通过自定义协议
  *   jfpot:// 唤起本地启动器，启动器把「服务器路径」映射成「本机盘符路径」
- *   后交给 QQ影音 打开。整个过程不经过服务器转码，Jellyfin 网页自带的
- *   播放器也完全保留、不受影响。
+ *   后交给配置好的本地播放器打开。整个过程不经过服务器转码，Jellyfin
+ *   网页自带的播放器也完全保留、不受影响。
  *
  * 【存档文件】（只有 2 个，其余部署所需文件由 README.md 提供源码生成）
  *   1. jellyfin-potplayer.user.js   本脚本（装进 Tampermonkey）
@@ -29,7 +29,7 @@
  *   1. Chrome 安装 Tampermonkey 扩展。
  *   2. Tampermonkey → 添加新脚本 → 粘贴本文件全部内容 → Ctrl+S。
  *   3. 从 README.md 复制 jfpot_launcher.js 源码，保存为同目录下
- *      jfpot_launcher.js，并改好 播放器(QQ影音) 路径 / 路径映射 / 日志路径。
+ *      jfpot_launcher.js，并改好 播放器(PotPlayer/QQ影音) 路径 / 路径映射 / 日志路径。
  *   4. 从 README.md 复制 potplayer.reg 源码保存，改好启动器路径，
  *      双击导入注册表（需管理员权限）。
  *   5. 打开 Jellyfin 网页，进视频详情页。首次点 ▶ 时 Chrome 会问
@@ -109,7 +109,7 @@
     var btn = document.createElement('button');
     btn.id = BTN_ID;
     btn.type = 'button';
-    btn.title = '用 QQ影音 播放（本地文件，不经服务器转码）';
+    btn.title = '用本地播放器播放（PotPlayer / QQ影音，不经服务器转码）';
     btn.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
     btn.style.cssText = [
       'position:fixed',

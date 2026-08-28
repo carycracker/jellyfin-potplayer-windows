@@ -1,8 +1,17 @@
-# Jellyfin Play with QQPlayer
+# Jellyfin Play with PotPlayer/QQPlayer
 
-在 Jellyfin 网页端用 Chrome 浏览/检索，点页面左侧的 **▶** 按钮，调用**本地 QQ影音** 播放媒体文件。
+在 Jellyfin 网页端用 Chrome 浏览/检索，点页面左侧的 **▶** 按钮，调用**本地播放器（PotPlayer 或 QQ影音）** 播放媒体文件。
 
-**解决的问题**：Jellyfin 网页播放器依赖浏览器解码（Chrome 对部分 4K / HEVC / 重编码流会掉帧、报错、无法播放）。QQ影音 自带全套解码器（HEVC / 10bit / 4K 都能放）。本方案把「播放」这一步交给 QQ影音，**不转码、不重编码、不改片源**，同时**保留 Jellyfin 网页自带的播放器**（▶ 按钮只是补充，网页播不了时才用它）。
+**解决的问题**：Jellyfin 网页播放器依赖浏览器解码（Chrome 对部分 4K / HEVC / 重编码流会掉帧、报错、无法播放）。PotPlayer 和 QQ影音 都自带全套解码器（HEVC / 10bit / 4K 都能放）。本方案把「播放」这一步交给本地播放器，**不转码、不重编码、不改片源**，同时**保留 Jellyfin 网页自带的播放器**（▶ 按钮只是补充，网页播不了时才用它）。
+
+## 支持哪个播放器？
+
+PotPlayer 和 QQ影音 **二选一**，都支持。只需在启动器「配置项 ③」里填你实际装的播放器路径即可：
+
+| 播放器 | 默认安装路径 |
+|---|---|
+| **PotPlayer** | `C:\Program Files\DAUM\PotPlayer\PotPlayerMini64.exe` |
+| **QQ影音** | `C:\Program Files (x86)\Tencent\QQPlayer\QQPlayer.exe` |
 
 ## 工作原理
 
@@ -12,7 +21,7 @@ Chrome 点 ▶ 按钮
        └─> 映射成本机路径（/media/Media → Z:\Media）
             └─> 触发 jfpot:// 自定义协议（整段路径 encodeURIComponent，防 # 锚点截断/中文/空格出错）
                  └─> 注册表把 jfpot:// 指向 wscript，无窗口调用 jfpot_launcher.js
-                      └─> 启动器 decodeURIComponent 还原路径 → 校验文件存在 → 启动 QQ影音 播放本地文件
+                      └─> 启动器 decodeURIComponent 还原路径 → 校验文件存在 → 启动本地播放器播放
 ```
 
 ## 文件结构（2 个）
@@ -40,7 +49,7 @@ Chrome 应用商店安装 **Tampermonkey** 扩展。
 ```javascript
 // jfpot_launcher.js
 // Invoked by wscript.exe when the jfpot:// protocol is triggered.
-// Decode the media path, map server path to local drive, launch QQPlayer.
+// Decode the media path, map server path to local drive, launch the local player.
 // NOTE: keep this file pure ASCII to avoid codepage issues when WSH parses it.
 
 var url = WScript.Arguments(0) || '';
@@ -83,14 +92,17 @@ function log(msg) {
 if (fso.FileExists(path)) {
     log('OPEN: ' + path);
     var sh = new ActiveXObject('WScript.Shell');
-    // ===== Config 3: QQPlayer executable path (optional) =====
-    sh.Run('"C:\\Program Files (x86)\\Tencent\\QQPlayer\\QQPlayer.exe" "' + path + '"', 1, false);
+    // ===== Config 3: player executable path (pick ONE player) =====
+    // Option A: PotPlayer
+    sh.Run('"C:\\Program Files\\DAUM\\PotPlayer\\PotPlayerMini64.exe" "' + path + '"', 1, false);
+    // Option B: QQPlayer (comment Option A and uncomment this line if you use QQPlayer)
+    // sh.Run('"C:\\Program Files (x86)\\Tencent\\QQPlayer\\QQPlayer.exe" "' + path + '"', 1, false);
 } else {
     log('NOT FOUND: ' + path);
 }
 ```
 
-**配置项汇总**：① 路径映射 ② 日志路径 ③ 播放器（QQ影音）路径。
+**配置项汇总**：① 路径映射 ② 日志路径 ③ 播放器（PotPlayer / QQ影音）路径。
 
 > **重要**：启动器必须保持**纯 ASCII**（注释用英文）。若含中文且以 UTF-8 无 BOM 保存，在中文系统上 WSH 会按 GBK 解析，导致脚本行为异常（本机已实测踩坑）。
 
@@ -137,7 +149,7 @@ Windows Registry Editor Version 5.00
 1. 打开 Jellyfin 网页（地址见油猴脚本 `@match` 行），进入任意视频**详情页**
 2. 页面左侧应出现 **▶** 按钮
 3. 首次点击时 Chrome 会问「是否打开 jfpot 应用？」→ 勾选**「始终允许」**→ 确定
-4. QQ影音 弹出播放本地文件即成功
+4. 你配置的播放器（PotPlayer / QQ影音）弹出播放本地文件即成功
 
 ## 换环境时只需要改这 3 处
 
@@ -152,15 +164,15 @@ Windows Registry Editor Version 5.00
 ## 常见坑（排查顺序）
 
 1. **点按钮没反应** → Tampermonkey 里脚本是否「启用」？域名是否匹配 `@match`？刷新页面重试。
-2. **QQ影音 弹出但报「无法找到该文件」** → 看 `jfpot_launcher.log`：如果 `PATH` 显示的还是 `/media/...`，说明映射配置错（启动器① / 油猴脚本路径映射）；如果路径对但文件不存在，说明 NAS 挂载盘没挂上或盘符不同。
-3. **启动了但没弹 QQ影音** → 启动器③ 的播放器路径是否正确？
+2. **播放器弹出但报「无法找到该文件」** → 看 `jfpot_launcher.log`：如果 `PATH` 显示的还是 `/media/...`，说明映射配置错（启动器① / 油猴脚本路径映射）；如果路径对但文件不存在，说明 NAS 挂载盘没挂上或盘符不同。
+3. **启动了但没弹播放器** → 启动器③ 的播放器路径是否正确？以及启动器里的播放器行是否只保留了一个（不要两条同时生效）。
 4. **千万别用 `potplayer://` 作为协议名** → PotPlayer 每次启动都会把自己注册为 `potplayer://` 的处理器，你的启动器会被覆盖、永远收不到参数。协议前缀必须自定义（本方案用 `jfpot://`）。
 5. **路径含 `#` 目录** → `#` 会被浏览器当作 URL 锚点截断，必须像脚本那样 `encodeURIComponent` 整段路径、启动器再 `decodeURIComponent` 还原。已内置，勿删。
 6. **按钮不见了** → Jellyfin 页面是 SPA，脚本靠 `hashchange` + `MutationObserver` 维护按钮。升级 Jellyfin 若按钮消失，把详情页按钮 DOM 结构发来调整选择器。
 
 ## 回传播放进度（可选取舍）
 
-本方案播放的是**本地文件路径**，Jellyfin 网页端看不到进度；但 **QQ影音 自带续播记忆**（再次打开同文件会问「从上次位置继续？」），断点续播不受影响。
+本方案播放的是**本地文件路径**，Jellyfin 网页端看不到进度；但 **PotPlayer / QQ影音 自带续播记忆**（再次打开同文件会问「从上次位置继续？」），断点续播不受影响。
 
 若希望 Jellyfin 网页端的「继续观看」也记录进度，可改为播放 Jellyfin 直连流地址（`/Videos/{id}/stream`，局域网内不转码）。有需要时把油猴脚本的 `triggerProtocol` 参数从本地路径换成流 URL 即可，其余逻辑不变。
 
