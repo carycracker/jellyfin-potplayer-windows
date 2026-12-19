@@ -17,8 +17,8 @@ PotPlayer 和 QQ影音 **二选一**，都支持。只需在启动器「配置�
 
 ```
 Chrome 点 ▶ 按钮
-  └─> 油猴脚本拿到媒体在 Jellyfin 服务器上的路径（如 /media/Media/xxx.mp4）
-       └─> 映射成本机路径（/media/Media → Z:\Media）
+  └─> 油猴脚本拿到媒体在 Jellyfin 服务器上的路径（如 /media/Movie/xxx.mp4）
+       └─> 映射成本机路径（/media/Movie → Z:\Movie）
             └─> 触发 jfpot:// 自定义协议（整段路径 encodeURIComponent，防 # 锚点截断/中文/空格出错）
                  └─> 注册表把 jfpot:// 指向 wscript，无窗口调用 jfpot_launcher.js
                       └─> 启动器 decodeURIComponent 还原路径 → 校验文件存在 → 启动本地播放器播放
@@ -52,7 +52,7 @@ Chrome 应用商店安装 **Tampermonkey** 扩展。
 // Decode the media path, map server path to local drive, launch the local player.
 // NOTE: keep this file pure ASCII to avoid codepage issues when WSH parses it.
 
-var url = WScript.Arguments(0) || '';
+var url = WScript.Arguments.length > 0 ? WScript.Arguments(0) : '';
 var path = url;
 
 // strip protocol prefix
@@ -64,9 +64,10 @@ if (path.indexOf('jfpot://') === 0) {
 path = decodeURIComponent(path);
 
 // ===== Config 1: server media root -> local drive mapping =====
-// Replace /media/Media with your Jellyfin server (container) media root,
-// and Z:\Media with your local mount.
-path = path.replace(/^\/media\/Media/i, 'Z:\\Media');
+// The whole server media root /media maps to the local drive Z:\, so every
+// library (/media/Movie, /media/TV, /media/Anime, ...) is covered at once.
+// Change '/media' and 'Z:' below if your setup differs.
+path = path.replace(/^\/media(?=\/|$)/i, 'Z:');
 
 // normalize separators to Windows backslash
 path = path.replace(/\//g, '\\');
@@ -156,15 +157,22 @@ Windows Registry Editor Version 5.00
 | 位置 | 改什么 |
 |---|---|
 | 油猴脚本 `@match` 行 | Jellyfin 地址，如 `http://YOUR_JELLYFIN_IP:8096/*` |
-| 油猴脚本 `REMOTE_ROOT` | 服务器（容器内）媒体库根路径，如 `/media/Media`（后台 → 控制台 → 媒体库 → 该库的路径） |
-| 油猴脚本 `LOCAL_ROOT` | 本机挂载盘，如 `Z:/Media`（正斜杠） |
+| 油猴脚本 `REMOTE_ROOT` | 服务器（容器内）**媒体根**路径，如 `/media`（后台 → 控制台 → 媒体库 → 该库的路径；填根目录可一次覆盖所有库） |
+| 油猴脚本 `LOCAL_ROOT` | 本机挂载盘根，如 `Z:` |
+| 启动器 Config ① 映射行 | 与上面等价，如 `path.replace(/^\/media(?=\/|$)/i, 'Z:')` |
 
 > 映射关系必须在 油猴脚本 与 jfpot_launcher.js 中保持一致。
+>
+> **建议映射「媒体根」而不是单个库**：服务器 `/media` 整根映射到本机 `Z:\`，这样 `/media/Movie → Z:\Movie`、`/media/TV → Z:\TV` 全部自动生效，避免切换媒体库时报「NOT FOUND」。
 
 ## 常见坑（排查顺序）
 
 1. **点按钮没反应** → Tampermonkey 里脚本是否「启用」？域名是否匹配 `@match`？刷新页面重试。
-2. **播放器弹出但报「无法找到该文件」** → 看 `jfpot_launcher.log`：如果 `PATH` 显示的还是 `/media/...`，说明映射配置错（启动器① / 油猴脚本路径映射）；如果路径对但文件不存在，说明 NAS 挂载盘没挂上或盘符不同。
+2. **播放器弹出但报「无法找到该文件」** → 看 `jfpot_launcher.log`：
+   - 日志若为 `NOT FOUND: \media\xxx\...`（**没有盘符**），说明路径映射没生效 → 检查启动器 Config ① / 油猴脚本 `REMOTE_ROOT`。
+   - 日志若为 `NOT FOUND: Z:\xxx\...`（盘符对但文件不存在），说明该库在本地没挂载 / 盘符不同 / 片源确实没同步到本机。
+   - 只想临时验证映射是否正确：用一个**不存在的文件名**调用协议，日志里的 `NOT FOUND:` 就会打印出映射后的路径：
+     `cscript //nologo jfpot_launcher.js "jfpot://%2Fmedia%2FMovie%2F__test__.mp4"` → 应打印 `Z:\Movie\__test__.mp4`。
 3. **启动了但没弹播放器** → 启动器③ 的播放器路径是否正确？以及启动器里的播放器行是否只保留了一个（不要两条同时生效）。
 4. **千万别用 `potplayer://` 作为协议名** → PotPlayer 每次启动都会把自己注册为 `potplayer://` 的处理器，你的启动器会被覆盖、永远收不到参数。协议前缀必须自定义（本方案用 `jfpot://`）。
 5. **路径含 `#` 目录** → `#` 会被浏览器当作 URL 锚点截断，必须像脚本那样 `encodeURIComponent` 整段路径、启动器再 `decodeURIComponent` 还原。已内置，勿删。

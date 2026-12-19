@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Jellyfin Play with PotPlayer/QQPlayer
 // @namespace    local
-// @version      0.7
+// @version      0.8
 // @description  在 Jellyfin 网页端详情页显示左侧 ▶ 播放按钮，点击后用本地 PotPlayer 或 QQ影音 直接播放服务器上的媒体文件（绕过网页播放器，不走转码）
 // @author       tccoin (本地定制)
 // @match        http://YOUR_JELLYFIN_IP:8096/*
@@ -37,9 +37,13 @@
  *
  * 【换环境时只需要改这 3 处】
  *   - @match 行：改成你的 Jellyfin 地址，如 http://NAS的IP:8096/*
- *   - REMOTE_ROOT：Jellyfin 服务器（Docker 容器）里媒体库的根路径，
- *     在「后台 → 控制台 → 媒体库 → 该库的路径」里能看到。例如 /media/Media
- *   - LOCAL_ROOT：本机把该库挂载成的盘，如 Z:/Media（用正斜杠）
+ *   - REMOTE_ROOT：Jellyfin 服务器（Docker 容器）里「媒体根」路径，一般是
+ *     /media。填**根目录**而不是单个库，这样 Movie / TV / Anime 等全部覆盖。
+ *   - LOCAL_ROOT：本机把媒体根挂载成的盘，如 Z:
+ *
+ * 【v0.8 变更】
+ *   映射从单个库（/media/Media）改为整个媒体根（/media），修复切换到其他媒体库
+ *   播放时报 NOT FOUND 的问题（启动器 jfpot_launcher.js 同步改动）。
  *
  * 【常见坑（别的 AI 接手时先看这个）】
  *   - 协议前缀必须自定义（如 jfpot://），不要用 potplayer://——
@@ -57,8 +61,11 @@
   'use strict';
 
   // ===== 需要按你的环境改的配置（见上面「换环境时只需要改这 3 处」） =====
-  var REMOTE_ROOT = '/media/Media'; // 服务器(容器内)媒体根路径
-  var LOCAL_ROOT  = 'Z:/Media';     // 本机挂载盘根路径（用正斜杠）
+  // 用「媒体根」而不是单个库，这样 Movie / TV / Anime 等所有库都被覆盖。
+  // 注意：本地启动器 jfpot_launcher.js 里有一份等价的映射（/media -> Z:），
+  // 两者保持一致即可；映射改错会导致「NOT FOUND」。
+  var REMOTE_ROOT = '/media'; // 服务器(容器内)媒体根路径
+  var LOCAL_ROOT  = 'Z:';     // 本机挂载盘根（如需指定单库也可写 Z:/Media）
 
   var BTN_ID = 'jf-potplayer-btn';
 
